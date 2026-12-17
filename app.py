@@ -472,10 +472,9 @@ def _save_recipe_ingredients(conn, recipe_id, ingredients):
             row = conn.execute("SELECT id, name FROM products WHERE id = ? AND active = 1", (pid,)).fetchone()
             if row:
                 pid = row["id"]
-                name = row["name"]
             else:
                 pid = None
-        amount = " ".join(str(ing.get("amount") or "").split())[:120]
+        amount = " ".join(str(ing.get("amount") or "").split())[:160]
         qty = max(0.1, float(ing.get("qty") or 1.0))
         is_pantry = 1 if ing.get("is_pantry") else 0
         conn.execute(
@@ -740,6 +739,45 @@ def delete_recipe(recipe_id):
         return jsonify({"deleted": recipe_id})
 
 
+@app.post("/api/recipes/<int:recipe_id>/reanalyze")
+def reanalyze_recipe(recipe_id):
+    body()
+    try:
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+            if not row:
+                abort(404)
+            source_url = (row["source_url"] or "").strip()
+            if not source_url:
+                return jsonify({"error": "Η συνταγή δεν έχει link πηγής για επανανάλυση."}), 400
+            parsed = recipes.import_recipe(conn, url=source_url)
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            image_url = parsed["image_url"] or row["image_url"]
+            conn.execute(
+                """UPDATE recipes
+                   SET title = ?, image_url = ?, servings = ?, prep_time = ?, cook_time = ?,
+                       steps_json = ?, notes = ?, updated_at = ?
+                   WHERE id = ?""",
+                (
+                    parsed["title"],
+                    image_url,
+                    parsed["servings"],
+                    parsed["prep_time"],
+                    parsed["cook_time"],
+                    json.dumps(parsed["steps"], ensure_ascii=False),
+                    parsed["notes"],
+                    now,
+                    recipe_id,
+                ),
+            )
+            _save_recipe_ingredients(conn, recipe_id, parsed["ingredients"])
+            db.bump_recipes_version(conn)
+            conn.commit()
+            return jsonify(_recipe_detail(conn, recipe_id))
+    except recipes.RecipeError as err:
+        return jsonify({"error": err.message}), err.status
+
+
 @app.post("/api/recipes/<int:recipe_id>/add-to-list")
 def add_recipe_to_list(recipe_id):
     data = body()
@@ -773,14 +811,26 @@ def add_recipe_to_list(recipe_id):
         added = 0
         for r in rows:
             amount = _scale_amount(r["amount"], factor)
-            note = f"{amount} ({rec['title']})" if amount else rec["title"]
             pid = r["product_id"]
             if pid:
                 prow = conn.execute("SELECT id, name FROM products WHERE id = ?", (pid,)).fetchone()
                 if prow:
+                    # Preserve variant specificity in note when recipe name is more specific
+                    # than the generic catalog item (e.g. "Λικέρ πικραμύγδαλο" -> "Λικέρ").
+                    detail = ""
+                    r_norm = db.normalize(r["name"])
+                    p_norm = db.normalize(prow["name"])
+                    if r_norm != p_norm and r_norm.startswith(p_norm + " "):
+                        detail = r["name"][len(prow["name"]):].strip()
+                    elif r_norm != p_norm and p_norm not in r_norm:
+                        detail = r["name"]
+                    parts = [p for p in (detail, amount) if p]
+                    note_body = " · ".join(parts)
+                    note = f"{note_body} ({rec['title']})" if note_body else rec["title"]
                     _add_recipe_item(conn, prow["id"], prow["name"], note)
                     added += 1
                     continue
+            note = f"{amount} ({rec['title']})" if amount else rec["title"]
             custom_pid = _custom_product(conn, r["name"])
             crow = conn.execute("SELECT name FROM products WHERE id = ?", (custom_pid,)).fetchone()
             _add_recipe_item(conn, custom_pid, crow["name"], note)

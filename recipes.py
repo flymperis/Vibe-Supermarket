@@ -34,13 +34,68 @@ NON_FOOD_CATEGORIES = {
     "chartopoleio",
 }
 
-# Staples that almost every kitchen already has (unchecked by default in shopping checklist).
+# Strict everyday kitchen staples unchecked by default in the shopping checklist.
+# Baking staples like butter, flour, sugar, honey, walnuts, spices stay CHECKED by default
+# so you never forget to buy 1 kg flour or 500 g butter for a recipe.
 PANTRY_STAPLES = {
-    "αλατι", "πιπερι", "αλατοπιπερο", "νερο", "ελαιολαδο", "ηλιελαιο",
-    "σπορελαιο", "ξυδι", "ξιδι", "ζαχαρη", "ριγανη", "θυμαρι", "δεντρολιβανο",
-    "δαφνη", "φυλλα δαφνης", "κανελα", "παπρικα", "κυμινο", "μοσχοκαρυδο",
-    "αλευρι", "αλευρι για ολες τις χρησεις", "μπεικιν παουντερ", "σοδα μαγειρικης",
+    "νερο", "αλατι", "πιπερι", "αλατοπιπερο", "ελαιολαδο",
+    "ξυδι", "ξιδι", "ριγανη", "θυμαρι", "δαφνη", "φυλλα δαφνησ",
 }
+
+# Words indicating a distinct shelf product that must NOT be collapsed into a generic single-word item
+# (e.g. "άχνη ζάχαρη" != "ζάχαρη", "μαγειρική σόδα" != "σόδα", "ξύσμα πορτοκαλιού" != "πορτοκάλια").
+DISTINCT_QUALIFIERS = {
+    "αχνη", "καστανη", "φαρινα", "ολικησ", "μαγειρικη", "μαγειρικησ",
+    "ξυσμα", "χυμοσ", "χυμο", "σιροπι", "κρεμα", "σαλτσα", "ζωμοσ",
+    "παστα", "σκονη", "φιλε", "μοσχοκαρυδο", "πιπερια",
+}
+
+# Explicit normalized aliases -> exact normalized catalog product name.
+INGREDIENT_SYNONYMS = {
+    "κρυσταλλικη ζαχαρη": "ζαχαρη",
+    "ζαχαρη κρυσταλλικη": "ζαχαρη",
+    "λευκη ζαχαρη": "ζαχαρη",
+    "ζαχαρη αχνη": "αχνη ζαχαρη",
+    "αλευρι γοχ": "αλευρι για ολεσ τισ χρησεισ",
+    "αλευρι γ ο χ": "αλευρι για ολεσ τισ χρησεισ",
+    "αλευρι για ολεσ τισ χρησεισ": "αλευρι για ολεσ τισ χρησεισ",
+    "αλευρι απλο": "αλευρι για ολεσ τισ χρησεισ",
+    "αλευρι μαλακο": "αλευρι για ολεσ τισ χρησεισ",
+    "αλευρι που φουσκωνει μονο του": "αλευρι φαρινα",
+    "φαρινα": "αλευρι φαρινα",
+    "αλευρι ολικησ": "αλευρι ολικησ αλεσησ",
+    "βανιλινη": "βανιλια",
+    "βανιλιεσ": "βανιλια",
+    "εκχυλισμα βανιλιασ": "βανιλια",
+    "χυμοσ πορτοκαλιου": "χυμοσ πορτοκαλι φρεσκοσ",
+    "χυμο πορτοκαλιου": "χυμοσ πορτοκαλι φρεσκοσ",
+    "φρεσκοσ χυμοσ πορτοκαλιου": "χυμοσ πορτοκαλι φρεσκοσ",
+    "σοδα μαγειρικησ": "μαγειρικη σοδα",
+    "σοδα φαγητου": "μαγειρικη σοδα",
+    "διττανθρακικη σοδα": "μαγειρικη σοδα",
+    "γαριφαλο τριμμενο": "γαριφαλο",
+    "τριμμενο γαριφαλο": "γαριφαλο",
+    "ολοκληρα γαριφαλα": "γαριφαλο",
+    "ολοκληρο γαριφαλο": "γαριφαλο",
+    "γαριφαλα": "γαριφαλο",
+    "γαρυφαλλο": "γαριφαλο",
+    "γαρυφαλλα": "γαριφαλο",
+    "τριμμενο μοσχοκαρυδο": "μοσχοκαρυδο",
+    "μοσχοκαρυδο τριμμενο": "μοσχοκαρυδο",
+    "στικ κανελασ": "κανελα",
+    "ξυλα κανελασ": "κανελα",
+    "ξυλακια κανελασ": "κανελα",
+    "κανελα σκονη": "κανελα",
+    "κανελα τριμμενη": "κανελα",
+    "καρυδοψιχα": "καρυδια",
+    "καρυδια ψιλοκομμενα": "καρυδια",
+    "κρεμμυδι ξερο": "κρεμμυδια ξερα",
+    "ξερο κρεμμυδι": "κρεμμυδια ξερα",
+    "αμυγδαλα φιλε": "αμυγδαλο φιλε",
+    "ξυδι": "ξιδι",
+}
+
+TAP_WATER_NAMES = {"νερο", "νερο βρυσησ", "νερο ζεστο", "νερο κρυο", "νερο χλιαρο", "βραστο νερο"}
 
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -255,6 +310,53 @@ def _find_recipe_ld(obj):
     return None
 
 
+def _enrich_ingredients_with_html_notes(soup, ingredients):
+    """Merge inline HTML ingredient notes (e.g. Akis '<span class=\"ing-note\">, ή κονιάκ ή ρούμι</span>')
+    that recipe sites often omit from JSON-LD recipeIngredient strings."""
+    note_spans = soup.select(".ing-note, .ingredient-note")
+    if not note_spans:
+        return ingredients
+    notes_by_base = {}
+    for sp in note_spans:
+        note_txt = _clean_text(sp.get_text(" ", strip=True))
+        if not note_txt:
+            continue
+        parent = sp.find_parent("label") or sp.find_parent("li")
+        if not parent:
+            continue
+        full = _clean_text(parent.get_text(" ", strip=True))
+        base = _clean_text(full.replace(note_txt, ""))
+        key = db.normalize(base)
+        if key and key not in notes_by_base:
+            notes_by_base[key] = note_txt
+    if not notes_by_base:
+        return ingredients
+    enriched = []
+    for line in ingredients:
+        key = db.normalize(line)
+        note_txt = notes_by_base.get(key)
+        if not note_txt:
+            # Fallback: match by significant words if spacing/punctuation differs slightly
+            line_words = {w for w in re.findall(r"[^\W_]+", key) if len(w) >= 3}
+            for bkey, bnote in notes_by_base.items():
+                bwords = {w for w in re.findall(r"[^\W_]+", bkey) if len(w) >= 3}
+                if bwords and bwords == line_words:
+                    note_txt = bnote
+                    break
+        if note_txt and db.normalize(note_txt) not in key:
+            sep = "" if note_txt.startswith((",", "(", ";")) else " "
+            enriched.append(f"{line}{sep}{note_txt}")
+        else:
+            enriched.append(line)
+    return enriched
+
+
+def _expand_abbreviations(line):
+    """Expand common Greek culinary abbreviations before AI parsing."""
+    s = re.sub(r"(?i)\bγ\.?\s*[οό]\.?\s*χ\.?(?=\s|$|[,;.)])", "για όλες τις χρήσεις", line)
+    return _clean_text(s)
+
+
 def extract_page_data(html_text, page_url):
     """Extract structured JSON-LD recipe data if present, plus fallback readable text and cover image."""
     soup = BeautifulSoup(html_text, "html.parser")
@@ -290,6 +392,8 @@ def extract_page_data(html_text, page_url):
         ld_img = _extract_image_from_ld(recipe_ld.get("image"))
         image_url = urljoin(page_url, ld_img) if ld_img else og_image
         ingredients = [_clean_text(x) for x in (recipe_ld.get("recipeIngredient") or []) if _clean_text(x)]
+        ingredients = _enrich_ingredients_with_html_notes(soup, ingredients)
+        ingredients = [_expand_abbreviations(x) for x in ingredients]
         instructions = _extract_instructions(recipe_ld.get("recipeInstructions"))
         if ingredients or instructions:
             return {
@@ -446,29 +550,27 @@ def _has_greek(text):
     return bool(re.search(r"[\u0370-\u03FF\u1F00-\u1FFF]", text or ""))
 
 
-def parse_recipe_with_ai(source_data, catalog_names):
-    catalog_block = (
-        f"\nΣχετικά προϊόντα καταλόγου (διάλεξε ακριβές όνομα για `catalog_name` αν ταιριάζει):\n{', '.join(catalog_names)}"
-        if catalog_names else ""
-    )
-
+def parse_recipe_with_ai(source_data, _catalog_names=None):
     # Fast path for Greek JSON-LD recipes: keep exact title/servings/times/steps from the site,
-    # and use Ollama strictly to normalize & match the ingredients list (faster & never overflows context).
+    # and use Ollama strictly to cleanly split each ingredient into exact product name + amount/notes.
+    # Catalog matching and pantry classification are handled deterministically in Python.
     if (
         source_data["kind"] == "jsonld"
         and source_data.get("ingredients")
         and _has_greek(source_data.get("title", "") + " " + " ".join(source_data["ingredients"][:3]))
     ):
         system_prompt = (
-            "Είσαι βοηθός λίστας supermarket. "
-            "Μετατρέπεις τη λίστα υλικών μιας ελληνικής συνταγής σε ΜΟΝΟ ένα έγκυρο JSON object:\n"
-            '{"ingredients": [{"name": "Καθαρό γενικό όνομα προϊόντος στα Ελληνικά χωρίς ποσότητα/κοπή (π.χ. Ντομάτες, Αλεύρι, Μέλι)", '
-            '"catalog_name": "Ακριβές όνομα από τον κατάλογο αν ταιριάζει, αλλιώς κενό", '
-            '"amount": "Ποσότητα και προετοιμασία (π.χ. 500 γρ., 2 κ.σ.)", '
-            '"is_pantry": false}]}\n'
-            "Κανόνες: Κράτα ΟΛΑ τα υλικά της λίστας. "
-            "`is_pantry: true` μόνο για βασικά ντουλαπιού (αλάτι, πιπέρι, νερό, ελαιόλαδο, ηλιέλαιο, σπορέλαιο, ξύδι, ζάχαρη, ρίγανη, θυμάρι, κανέλα, γαρύφαλλο, πάπρικα, σόδα μαγειρικής, μπέικιν πάουντερ)."
-            f"{catalog_block}"
+            "Είσαι βοηθός κουζίνας. Χωρίζεις κάθε γραμμή υλικού μιας ελληνικής συνταγής σε όνομα υλικού και ποσότητα/σημείωση. "
+            "Απάντησε ΜΟΝΟ με έγκυρο JSON object:\n"
+            '{"ingredients": [{"name": "Ακριβές όνομα υλικού στα Ελληνικά (με τον τύπο του, χωρίς ποσότητα/μάρκα)", '
+            '"amount": "Ποσότητα, μονάδα, προετοιμασία και τυχόν εναλλακτικές (π.χ. 1 κ.γ., ή κονιάκ ή ρούμι)"}]}\n'
+            "Κανόνες:\n"
+            "1. Κράτα ΟΛΑ τα υλικά με την ίδια σειρά — μην παραλείπεις και μην αλλάζεις υλικό.\n"
+            "2. ΜΗΝ αφαιρείς ποτέ τον τύπο του υλικού: 'άχνη ζάχαρη' -> 'Άχνη ζάχαρη', 'αλεύρι για όλες τις χρήσεις' -> 'Αλεύρι για όλες τις χρήσεις', "
+            "'λικέρ πικραμύγδαλο' -> 'Λικέρ πικραμύγδαλο', 'μαγειρική σόδα' -> 'Μαγειρική σόδα', 'τριμμένο μοσχοκάρυδο' -> 'Μοσχοκάρυδο', "
+            "'αμύγδαλο φιλέ' -> 'Αμύγδαλο φιλέ', 'ξύσμα πορτοκαλιού' -> 'Ξύσμα πορτοκαλιού'.\n"
+            "3. Κράτα τυχόν εναλλακτικές ή προετοιμασία στο `amount` (π.χ. '1 κ.γ., ή κονιάκ ή ρούμι', '1 πρέζα'). "
+            "ΜΗΝ επινοείς μονάδες μέτρησης που δεν υπάρχουν στη γραμμή (π.χ. '1 πρέζα αλάτι' -> name: 'Αλάτι', amount: '1 πρέζα'· '1 βανιλίνη' -> name: 'Βανιλίνη', amount: '1')."
         )
         user_prompt = "Υλικά συνταγής:\n" + "\n".join(f"- {x}" for x in source_data["ingredients"])
         parsed = _call_ollama(system_prompt, user_prompt)
@@ -491,18 +593,15 @@ def parse_recipe_with_ai(source_data, catalog_names):
         '  "prep_time": "π.χ. 20 λεπτά ή κενό",\n'
         '  "cook_time": "π.χ. 45 λεπτά ή κενό",\n'
         '  "ingredients": [\n'
-        '    {"name": "Καθαρό γενικό όνομα προϊόντος στα Ελληνικά χωρίς ποσότητα/κοπή (π.χ. Ντομάτες, Φέτα, Κιμάς μοσχαρίσιος)", '
-        '"catalog_name": "Ακριβές όνομα από τον κατάλογο αν ταιριάζει, αλλιώς κενό", '
-        '"amount": "Ποσότητα και προετοιμασία (π.χ. 200 γρ., 2 μέτριες)", '
-        '"is_pantry": false}\n'
+        '    {"name": "Ακριβές όνομα υλικού στα Ελληνικά με τον τύπο του χωρίς ποσότητα (π.χ. Άχνη ζάχαρη, Αλεύρι για όλες τις χρήσεις, Μοσχοκάρυδο, Λικέρ πικραμύγδαλο)", '
+        '"amount": "Ποσότητα, προετοιμασία και τυχόν εναλλακτικές (π.χ. 200 γρ., 1 κ.γ., ή κονιάκ)"}\n'
         "  ],\n"
         '  "steps": ["Βήμα εκτέλεσης χωρίς αρίθμηση"],\n'
         '  "notes": "Προαιρετική συμβουλή ή κενό"\n'
         "}\n"
         "Κανόνες: Όλα στα Ελληνικά (μετάφρασε αν είναι ξενόγλωσση). "
-        "`is_pantry: true` μόνο για βασικά ντουλαπιού (αλάτι, πιπέρι, νερό, ελαιόλαδο, ξύδι, ζάχαρη, ρίγανη, θυμάρι, κανέλα, πάπρικα). "
+        "ΜΗΝ αφαιρείς τον τύπο υλικού (άχνη, φαρίνα, φιλέ, πικραμύγδαλο, μαγειρική σόδα, μοσχοκάρυδο). "
         "Μην επινοείς υλικά ή βήματα. Χωρίς αρίθμηση στα steps."
-        f"{catalog_block}"
     )
 
     if source_data["kind"] == "jsonld":
@@ -516,7 +615,8 @@ def parse_recipe_with_ai(source_data, catalog_names):
         )
     else:
         header = f"Τίτλος σελίδας: {source_data.get('title', '')}\n\n" if source_data.get("title") else ""
-        user_prompt = header + "Κείμενο συνταγής:\n" + source_data.get("text", "")[:6000]
+        text_body = _expand_abbreviations(source_data.get("text", "")[:6000])
+        user_prompt = header + "Κείμενο συνταγής:\n" + text_body
 
     parsed = _call_ollama(system_prompt, user_prompt)
     return _sanitize_ai_recipe(parsed, source_data)
@@ -551,14 +651,14 @@ def _sanitize_ai_recipe(parsed, source_data):
             name = _clean_text(item.get("name") or item.get("catalog_name") or "")[:120]
             if not name:
                 continue
-            cat_name = _clean_text(item.get("catalog_name") or "")[:120]
-            amount = _clean_text(item.get("amount") or "")[:120]
-            is_pantry = bool(item.get("is_pantry", False))
-            if not is_pantry and db.normalize(name) in PANTRY_STAPLES:
-                is_pantry = True
+            name = _expand_abbreviations(name)
+            amount = _clean_text(item.get("amount") or "")[:160]
+            # Avoid redundant amount identical to ingredient name (e.g. name='Μέλι', amount='μέλι')
+            if amount and db.normalize(amount) == db.normalize(name):
+                amount = ""
+            is_pantry = db.normalize(name) in PANTRY_STAPLES or db.normalize(name) in TAP_WATER_NAMES
             ingredients.append({
                 "name": name,
-                "catalog_name": cat_name,
                 "amount": amount,
                 "is_pantry": is_pantry,
             })
@@ -595,7 +695,11 @@ def _stemmed_tokens(text):
 
 
 def match_ingredients_to_catalog(conn, ingredients):
-    """Resolve each extracted ingredient to an active product_id when a strong match exists."""
+    """Resolve each extracted ingredient to an active catalog product_id strictly and safely.
+    - Never collapses distinct products (e.g. άχνη ζάχαρη != ζάχαρη, μοσχοκάρυδο != καρύδια,
+      μαγειρική σόδα != σόδα drink, νερό != νερό μικρό).
+    - When linking a specific variant to a generic catalog item (e.g. Λικέρ πικραμύγδαλο -> Λικέρ),
+      preserves the specific ingredient name so details are never lost."""
     rows = conn.execute(
         "SELECT id, name, category_slug, custom FROM products WHERE active = 1 ORDER BY custom, rank IS NULL, rank, id"
     ).fetchall()
@@ -607,81 +711,96 @@ def match_ingredients_to_catalog(conn, ingredients):
         is_food = (r["category_slug"] not in NON_FOOD_CATEGORIES)
         norm = db.normalize(r["name"])
         folded = db.fold(norm)
-        # Prefer bundled food products over custom or non-food collisions
         if norm not in by_norm or (is_food and not by_norm[norm][1]):
             by_norm[norm] = (r, is_food)
         if folded not in by_fold or (is_food and not by_fold[folded][1]):
             by_fold[folded] = (r, is_food)
         if is_food:
-            food_items.append((r, set(_stemmed_tokens(r["name"]))))
+            food_items.append((r, _stemmed_tokens(r["name"])))
 
-    def find_match(candidate):
-        if not candidate:
-            return None
-        norm = db.normalize(candidate)
+    def find_match(raw_name):
+        """Return (product_row, keep_specific_name) or (None, True)."""
+        if not raw_name:
+            return None, True
+        norm = db.normalize(raw_name)
+        # Never link cooking/tap water to bottled water
+        if norm in TAP_WATER_NAMES:
+            return None, True
+
+        # Check explicit synonym table first
+        syn = INGREDIENT_SYNONYMS.get(norm)
+        if syn and syn in by_norm:
+            return by_norm[syn][0], False
+
+        # Pass 1: exact normalized match
         if norm in by_norm:
-            return by_norm[norm][0]
+            return by_norm[norm][0], False
+
+        # Pass 2: exact folded match (spelling/accent variants like γαρύφαλλο -> Γαρίφαλο)
         folded = db.fold(norm)
         if folded in by_fold:
-            return by_fold[folded][0]
-        q_tokens = set(_stemmed_tokens(candidate))
+            return by_fold[folded][0], False
+
+        q_list = _stemmed_tokens(raw_name)
+        q_tokens = set(q_list)
         if not q_tokens:
-            return None
-        best_row = None
-        best_score = 0.0
-        for r, p_tokens in food_items:
-            if not p_tokens:
-                continue
-            inter = q_tokens & p_tokens
-            if not inter:
-                continue
-            jaccard = len(inter) / len(q_tokens | p_tokens)
-            p_first = _stemmed_tokens(r["name"])[:1]
-            q_first = _stemmed_tokens(candidate)[:1]
-            if len(q_tokens) == 1 and len(p_tokens) == 1 and inter:
-                score = 0.95
-            elif q_tokens == p_tokens:
-                score = 0.98
-            elif jaccard >= 0.66:
-                score = jaccard
-            elif len(q_tokens) == 1 and p_first == q_first and len(p_tokens) == 2:
-                # e.g. "Κρεμμύδια" -> "Κρεμμύδια ξερά"
-                score = 0.7
-            elif len(p_tokens) == 1 and p_first == q_first:
-                # e.g. "Πιπεριά πράσινη" -> "Πιπεριές"
-                score = 0.68
-            else:
-                continue
-            if score > best_score:
-                best_score = score
-                best_row = r
-        return best_row
+            return None, True
+        raw_words = set(re.findall(r"[^\W\d_]+", norm))
+
+        # Pass 3: exact stem-set equality (e.g. Ντομάτα -> Ντομάτες, Πορτοκάλι -> Πορτοκάλια)
+        for r, p_list in food_items:
+            p_tokens = set(p_list)
+            if p_tokens and q_tokens == p_tokens:
+                return r, False
+
+        # Guard: if ingredient has a distinct shelf-product qualifier, do NOT collapse into a generic item
+        if raw_words & DISTINCT_QUALIFIERS:
+            return None, True
+
+        # Pass 4: safe generalization to a generic 1-word catalog product whose first stem matches
+        # (e.g. "Λικέρ πικραμύγδαλο" -> catalog "Λικέρ", keeping display name "Λικέρ πικραμύγδαλο")
+        q_first = q_list[0]
+        for r, p_list in food_items:
+            if len(p_list) == 1 and p_list[0] == q_first and len(q_list) >= 2:
+                # Never collapse spices/baking items onto unrelated single words
+                return r, True
+            # Single-word ingredient matching a 2-word catalog default whose first stem matches
+            # (e.g. "Κρεμμύδι" -> "Κρεμμύδια ξερά", excluding bottled water / flavored variants)
+            if len(q_list) == 1 and len(p_list) == 2 and p_list[0] == q_first:
+                p_norm = db.normalize(r["name"])
+                if not any(bad in p_norm for bad in ("μικρο", "6αδα", "καστανη", "φαρινα", "ολικησ", "σοκολατουχο")):
+                    return r, False
+        return None, True
 
     matched = []
     for ing in ingredients:
-        row = find_match(ing.get("catalog_name")) or find_match(ing.get("name"))
+        raw_name = ing["name"]
+        row, keep_specific = find_match(raw_name)
+        norm_raw = db.normalize(raw_name)
         if row:
-            is_pantry = bool(ing.get("is_pantry", False)) or (db.normalize(row["name"]) in PANTRY_STAPLES)
+            display_name = raw_name if keep_specific else row["name"]
+            is_pantry = (norm_raw in PANTRY_STAPLES) or (db.normalize(row["name"]) in PANTRY_STAPLES)
             matched.append({
                 "product_id": row["id"],
-                "name": row["name"],
+                "name": display_name,
                 "amount": ing.get("amount", ""),
                 "qty": 1.0,
                 "is_pantry": is_pantry,
             })
         else:
+            is_pantry = (norm_raw in PANTRY_STAPLES) or (norm_raw in TAP_WATER_NAMES)
             matched.append({
                 "product_id": None,
-                "name": ing["name"],
+                "name": raw_name,
                 "amount": ing.get("amount", ""),
                 "qty": 1.0,
-                "is_pantry": bool(ing.get("is_pantry", False)),
+                "is_pantry": is_pantry,
             })
     return matched
 
 
 def import_recipe(conn, *, url=None, text=None):
-    """End-to-end import: acquire content -> Ollama parse -> match catalog -> cache photo."""
+    """End-to-end import: acquire content -> Ollama parse -> strict catalog match -> cache photo."""
     if url:
         source_data = fetch_recipe_page(url)
     elif text:
@@ -692,8 +811,7 @@ def import_recipe(conn, *, url=None, text=None):
     else:
         raise RecipeError("Δώσε είτε link συνταγής είτε κείμενο.")
 
-    catalog_names = _candidate_catalog_names(conn, source_data)
-    recipe = parse_recipe_with_ai(source_data, catalog_names)
+    recipe = parse_recipe_with_ai(source_data)
     recipe["ingredients"] = match_ingredients_to_catalog(conn, recipe["ingredients"])
     if recipe.get("image_url"):
         recipe["image_url"] = cache_recipe_image(recipe["image_url"])

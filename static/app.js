@@ -740,6 +740,26 @@
     }
 
     $("#recipe-back").addEventListener("click", closeRecipeDetail);
+    $("#recipe-reanalyze-btn").addEventListener("click", async () => {
+        const rec = S.activeRecipe;
+        if (!rec || !rec.source_url) return;
+        const btn = $("#recipe-reanalyze-btn");
+        btn.disabled = true;
+        toast("Επανανάλυση συνταγής με AI…");
+        try {
+            const fresh = await api("POST", `/api/recipes/${rec.id}/reanalyze`, {});
+            S.activeRecipe = fresh;
+            S.activeServings = fresh.servings || 4;
+            S.recipes = null;
+            if (S.view === "recipes") renderRecipes(true);
+            renderActiveRecipe();
+            toast("Η συνταγή ενημερώθηκε!");
+        } catch (e) {
+            toast(e.message || "Αποτυχία επανανάλυσης");
+        } finally {
+            btn.disabled = false;
+        }
+    });
     $("#recipe-edit-btn").addEventListener("click", () => { if (S.activeRecipe) openEditRecipeSheet(S.activeRecipe); });
     $("#recipe-delete-btn").addEventListener("click", () => {
         const rec = S.activeRecipe;
@@ -771,6 +791,7 @@
         const rec = S.activeRecipe;
         if (!rec) return;
         $("#recipe-detail-bar-title").textContent = rec.title;
+        $("#recipe-reanalyze-btn").hidden = !rec.source_url;
         const baseServ = rec.servings || 4;
         const factor = S.activeServings / baseServ;
         const host = rec.source_url ? hostLabel(rec.source_url) : "";

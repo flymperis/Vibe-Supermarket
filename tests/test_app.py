@@ -231,3 +231,58 @@ def test_scale_amount_ranges_fractions_and_large_servings(client):
     assert rec["servings"] == 75
     upd = client.patch(f"/api/recipes/{rec['id']}", json={"servings": 150}).get_json()
     assert upd["servings"] == 150
+
+
+def test_strict_catalog_matching_and_html_ing_notes(client):
+    import db
+    import recipes
+
+    # HTML .ing-note enrichment + γ.ό.χ. abbreviation expansion
+    html = """<!doctype html><html><head>
+    <script type="application/ld+json">
+    {"@type":"Recipe","name":"Κουραμπιέδες",
+     "recipeIngredient":["1 κ.γ. λικέρ πικραμύγδαλο","900 γρ. αλεύρι γ.ό.χ."],
+     "recipeInstructions":["Ψήνουμε."]}
+    </script></head><body>
+    <ul>
+      <li><label><span><strong>1</strong> <strong>κ.γ.</strong> λικέρ πικραμύγδαλο<span class="ing-note">, ή κονιάκ ή ρούμι</span></span></label></li>
+    </ul></body></html>"""
+    page = recipes.extract_page_data(html, "https://akispetretzikis.com/recipe/test")
+    assert "ή κονιάκ ή ρούμι" in page["ingredients"][0]
+    assert "για όλες τις χρήσεις" in page["ingredients"][1]
+
+    # Strict catalog matching: no false collapses, keeps specific variant names
+    with db.connect() as conn:
+        matched = recipes.match_ingredients_to_catalog(conn, [
+            {"name": "Άχνη ζάχαρη", "amount": "220 γρ."},
+            {"name": "Αλεύρι για όλες τις χρήσεις", "amount": "900 γρ."},
+            {"name": "Αλεύρι φαρίνα", "amount": "500 γρ."},
+            {"name": "Μοσχοκάρυδο", "amount": "¼ κ.γ."},
+            {"name": "Μαγειρική σόδα", "amount": "1 κ.γ."},
+            {"name": "Νερό", "amount": "500 γρ."},
+            {"name": "Λικέρ πικραμύγδαλο", "amount": "1 κ.γ., ή κονιάκ ή ρούμι"},
+            {"name": "Βούτυρο", "amount": "500 γρ."},
+            {"name": "Ξύσμα πορτοκαλιού", "amount": "1"},
+        ])
+    by_name = {m["name"]: m for m in matched}
+    assert by_name["Άχνη ζάχαρη"]["product_id"] is not None
+    assert by_name["Αλεύρι για όλες τις χρήσεις"]["product_id"] != by_name["Αλεύρι φαρίνα"]["product_id"]
+    assert by_name["Μοσχοκάρυδο"]["product_id"] is not None
+    assert by_name["Μαγειρική σόδα"]["product_id"] is not None
+    assert by_name["Νερό"]["product_id"] is None and by_name["Νερό"]["is_pantry"] is True
+    assert by_name["Βούτυρο"]["is_pantry"] is False
+    assert by_name["Ξύσμα πορτοκαλιού"]["product_id"] is None
+    # Specific liqueur keeps full name while linking to generic Λικέρ product
+    assert "Λικέρ πικραμύγδαλο" in by_name
+    assert by_name["Λικέρ πικραμύγδαλο"]["product_id"] is not None
+
+    # Adding Λικέρ πικραμύγδαλο to shopping list preserves "πικραμύγδαλο" in the note
+    rec = client.post("/api/recipes", json={
+        "title": "Κουραμπιέδες",
+        "servings": 40,
+        "ingredients": [{"name": "Λικέρ πικραμύγδαλο", "amount": "1 κ.γ., ή κονιάκ ή ρούμι"}],
+    }).get_json()
+    res = client.post(f"/api/recipes/{rec['id']}/add-to-list", json={}).get_json()
+    item = res["items"][0]
+    assert item["name"] == "Λικέρ"
+    assert "πικραμύγδαλο" in item["note"] and "ή κονιάκ ή ρούμι" in item["note"]
