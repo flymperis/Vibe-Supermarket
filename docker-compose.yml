@@ -6,6 +6,8 @@ services:
       - "5050:5050"
     environment:
       - TZ=Europe/Athens
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:8b}
     volumes:
       - ./supermarket-data:/app/data
     restart: unless-stopped

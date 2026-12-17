@@ -101,3 +101,133 @@ def test_clear_and_restore(client):
 
 def test_mutations_require_json(client):
     assert client.post("/api/items", data={"name": "x"}).status_code == 415
+
+
+def test_recipe_jsonld_and_duration_parsing():
+    import recipes
+
+    html = """<!doctype html><html><head>
+    <meta property="og:image" content="/img/fallback.jpg">
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@graph":[
+      {"@type":"WebPage","name":"Test"},
+      {"@type":"Recipe",
+       "name":"Μουσακάς κλασικός",
+       "image":["https://example.com/mousakas.jpg"],
+       "recipeYield":"6 μερίδες",
+       "prepTime":"PT30M",
+       "cookTime":"PT1H15M",
+       "recipeIngredient":["500 γρ. κιμάς μοσχαρίσιος","3 μελιτζάνες","αλάτι"],
+       "recipeInstructions":[
+         {"@type":"HowToSection","name":"Για τον κιμά","itemListElement":[
+           {"@type":"HowToStep","text":"Σοτάρουμε το κρεμμύδι."}
+         ]},
+         {"@type":"HowToStep","text":"Ψήνουμε στους 180°C."}
+       ]}
+    ]}
+    </script></head><body></body></html>"""
+    data = recipes.extract_page_data(html, "https://example.com/recipe")
+    assert data["kind"] == "jsonld"
+    assert data["title"] == "Μουσακάς κλασικός"
+    assert data["servings"] == 6
+    assert data["prep_time"] == "30 λεπτά"
+    assert data["cook_time"] == "1 ώρα 15 λεπτά"
+    assert data["image_url"] == "https://example.com/mousakas.jpg"
+    assert len(data["ingredients"]) == 3
+    assert data["instructions"][0].startswith("Για τον κιμά:")
+
+
+def test_recipe_url_ssrf_blocked():
+    import recipes
+
+    for bad in ["http://localhost:11434/api", "http://127.0.0.1:5050", "http://192.168.1.100/", "ftp://example.com/a"]:
+        with pytest.raises(recipes.RecipeError):
+            recipes._validate_url(bad)
+
+
+def test_recipe_import_text_and_add_to_list(client, monkeypatch):
+    import recipes
+
+    def fake_ollama(_sys, _user):
+        return {
+            "title": "Μακαρόνια με κιμά",
+            "servings": 4,
+            "prep_time": "15 λεπτά",
+            "cook_time": "35 λεπτά",
+            "ingredients": [
+                {"name": "Κιμάς μοσχαρίσιος", "catalog_name": "Κιμάς μοσχαρίσιος", "amount": "500 γρ.", "is_pantry": False},
+                {"name": "Ντομάτα", "catalog_name": "", "amount": "2 μέτριες", "is_pantry": False},
+                {"name": "Αλάτι", "catalog_name": "Αλάτι", "amount": "1 κ.γ.", "is_pantry": True},
+                {"name": "Μυστικό μπαχαρικό Χ", "catalog_name": "", "amount": "1 πρέζα", "is_pantry": False},
+            ],
+            "steps": ["1. Τσιγαρίζουμε τον κιμά.", "Βράζουμε τα μακαρόνια."],
+            "notes": "Σερβίρεται ζεστό.",
+        }
+
+    monkeypatch.setattr(recipes, "_call_ollama", fake_ollama)
+
+    res = client.post("/api/recipes/import", json={"text": "Υλικά: 500 γρ κιμάς, 2 ντομάτες, αλάτι, μυστικό μπαχαρικό Χ."})
+    assert res.status_code == 201, res.get_json()
+    rec = res.get_json()
+    assert rec["title"] == "Μακαρόνια με κιμά"
+    assert rec["steps"] == ["Τσιγαρίζουμε τον κιμά.", "Βράζουμε τα μακαρόνια."]
+    by_name = {i["name"]: i for i in rec["ingredients"]}
+    assert by_name["Ντομάτες"]["product_id"] is not None
+    assert by_name["Αλάτι"]["is_pantry"] is True
+    assert by_name["Μυστικό μπαχαρικό Χ"]["product_id"] is None
+
+    # List recipes includes it
+    lst = client.get("/api/recipes").get_json()["recipes"]
+    assert len(lst) == 1 and lst[0]["ingredient_count"] == 4
+
+    # Add non-pantry items with doubled servings (4 -> 8)
+    non_pantry_ids = [i["id"] for i in rec["ingredients"] if not i["is_pantry"]]
+    added = client.post(
+        f"/api/recipes/{rec['id']}/add-to-list",
+        json={"ingredient_ids": non_pantry_ids, "servings": 8},
+    ).get_json()
+    assert added["added_count"] == 3
+    names = {it["name"]: it for it in added["items"]}
+    assert "Ντομάτες" in names and "4 μέτριες (Μακαρόνια με κιμά)" == names["Ντομάτες"]["note"]
+    assert "Μυστικό μπαχαρικό Χ" in names
+    assert "Αλάτι" not in names
+
+    # Adding again merges note cleanly without duplicating
+    added2 = client.post(
+        f"/api/recipes/{rec['id']}/add-to-list",
+        json={"ingredient_ids": [by_name["Ντομάτες"]["id"]], "servings": 4},
+    ).get_json()
+    tomato = next(it for it in added2["items"] if it["name"] == "Ντομάτες")
+    assert "4 μέτριες (Μακαρόνια με κιμά)" in tomato["note"]
+    assert "2 μέτριες (Μακαρόνια με κιμά)" in tomato["note"]
+
+    # Edit and delete
+    upd = client.patch(
+        f"/api/recipes/{rec['id']}",
+        json={"title": "Μακαρόνια με κιμά (σπιτικά)", "servings": 6},
+    ).get_json()
+    assert upd["title"] == "Μακαρόνια με κιμά (σπιτικά)" and upd["servings"] == 6
+
+    d = client.delete(f"/api/recipes/{rec['id']}")
+    assert d.status_code == 200
+    assert client.get("/api/recipes").get_json()["recipes"] == []
+
+
+def test_scale_amount_ranges_fractions_and_large_servings(client):
+    import app as app_module
+
+    assert app_module._scale_amount("2-3 κ.γ.", 2.0) == "4-6 κ.γ."
+    assert app_module._scale_amount("½ κ.γ.", 2.0) == "1 κ.γ."
+    assert app_module._scale_amount("¼ κ.γ.", 2.0) == "0,5 κ.γ."
+    assert app_module._scale_amount("1 ½ κ.γ.", 2.0) == "3 κ.γ."
+    assert app_module._scale_amount("500 γρ.", 80 / 75) == "533 γρ."
+    assert app_module._scale_amount("800 γρ.", 2.0) == "1600 γρ."
+
+    rec = client.post("/api/recipes", json={
+        "title": "Μελομακάρονα",
+        "servings": 75,
+        "ingredients": [{"name": "Ζάχαρη", "amount": "800 γρ."}, {"name": "Κανέλα", "amount": "2-3 κ.γ."}],
+    }).get_json()
+    assert rec["servings"] == 75
+    upd = client.patch(f"/api/recipes/{rec['id']}", json={"servings": 150}).get_json()
+    assert upd["servings"] == 150

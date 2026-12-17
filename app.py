@@ -3,14 +3,17 @@ behind Tailscale like the other self-hosted apps, so everyone who can reach it c
 
 The catalog is generic ("Γάλα", not a specific brand) and ships with the app in
 static/catalog/ — the server never contacts any shop."""
+import json
 import mimetypes
 import os
+import re
 import time
 from datetime import datetime, timezone
 
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
 import db
+import recipes
 
 # python:3.12-slim has no /etc/mime.types, so .webp would go out as octet-stream.
 mimetypes.add_type("image/webp", ".webp")
@@ -47,6 +50,7 @@ def product_dict(r, extra=None):
 
 def list_state(conn):
     version = int(db.get_meta(conn, "version", "1"))
+    recipes_version = int(db.get_meta(conn, "recipes_version", "1"))
     rows = conn.execute(
         """SELECT li.*, p.image, p.emoji, p.custom,
                   COALESCE(p.category_slug, '') AS category_slug,
@@ -75,7 +79,7 @@ def list_state(conn):
         "category_pos": r["category_pos"],
         "added_at": r["added_at"],
     } for r in rows]
-    return {"version": version, "items": items}
+    return {"version": version, "recipes_version": recipes_version, "items": items}
 
 
 def changed(conn):
@@ -377,6 +381,416 @@ def delete_custom_product(product_id):
         conn.execute("UPDATE products SET active = 0 WHERE id = ? AND custom = 1", (product_id,))
         conn.execute("DELETE FROM favorites WHERE product_id = ?", (product_id,))
         return changed(conn)
+
+
+# --------------------------------------------------------------------------- recipes
+
+def _recipe_summary(r):
+    return {
+        "id": r["id"],
+        "title": r["title"],
+        "source_url": r["source_url"],
+        "image_url": r["image_url"],
+        "servings": r["servings"],
+        "prep_time": r["prep_time"],
+        "cook_time": r["cook_time"],
+        "ingredient_count": r["ingredient_count"],
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+
+
+def _recipe_detail(conn, recipe_id):
+    r = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    if not r:
+        return None
+    open_pids = {
+        row["product_id"]
+        for row in conn.execute("SELECT product_id FROM list_items WHERE checked = 0 AND product_id IS NOT NULL")
+    }
+    open_names = {
+        db.normalize(row["name"])
+        for row in conn.execute("SELECT name FROM list_items WHERE checked = 0")
+    }
+    ing_rows = conn.execute(
+        """SELECT ri.*, p.image, p.emoji, p.custom,
+                  COALESCE(p.category_slug, '') AS category_slug,
+                  COALESCE(c.name, 'Άλλα') AS category_name
+           FROM recipe_ingredients ri
+           LEFT JOIN products p ON p.id = ri.product_id
+           LEFT JOIN categories c ON c.slug = p.category_slug
+           WHERE ri.recipe_id = ?
+           ORDER BY ri.position, ri.id""",
+        (recipe_id,),
+    ).fetchall()
+    try:
+        steps = json.loads(r["steps_json"] or "[]")
+        if not isinstance(steps, list):
+            steps = []
+    except json.JSONDecodeError:
+        steps = []
+    ingredients = []
+    for ir in ing_rows:
+        in_list = (ir["product_id"] in open_pids) if ir["product_id"] else (db.normalize(ir["name"]) in open_names)
+        ingredients.append({
+            "id": ir["id"],
+            "product_id": ir["product_id"],
+            "name": ir["name"],
+            "amount": ir["amount"],
+            "qty": ir["qty"],
+            "is_pantry": bool(ir["is_pantry"]),
+            "image": ir["image"],
+            "emoji": ir["emoji"],
+            "category": ir["category_slug"],
+            "category_name": ir["category_name"],
+            "in_list": in_list,
+        })
+    return {
+        "id": r["id"],
+        "title": r["title"],
+        "source_url": r["source_url"],
+        "image_url": r["image_url"],
+        "servings": r["servings"],
+        "prep_time": r["prep_time"],
+        "cook_time": r["cook_time"],
+        "steps": steps,
+        "notes": r["notes"],
+        "ingredients": ingredients,
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+
+
+def _save_recipe_ingredients(conn, recipe_id, ingredients):
+    conn.execute("DELETE FROM recipe_ingredients WHERE recipe_id = ?", (recipe_id,))
+    for pos, ing in enumerate(ingredients[:100]):
+        name = " ".join(str(ing.get("name") or "").split())[:120]
+        if not name:
+            continue
+        pid = ing.get("product_id")
+        if pid is not None:
+            row = conn.execute("SELECT id, name FROM products WHERE id = ? AND active = 1", (pid,)).fetchone()
+            if row:
+                pid = row["id"]
+                name = row["name"]
+            else:
+                pid = None
+        amount = " ".join(str(ing.get("amount") or "").split())[:120]
+        qty = max(0.1, float(ing.get("qty") or 1.0))
+        is_pantry = 1 if ing.get("is_pantry") else 0
+        conn.execute(
+            """INSERT INTO recipe_ingredients(recipe_id, position, product_id, name, amount, qty, is_pantry)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (recipe_id, pos, pid, name, amount, qty, is_pantry),
+        )
+
+
+def _format_num(val):
+    if val >= 20 or abs(val - round(val)) < 0.04:
+        return str(int(round(val)))
+    if val < 1:
+        return f"{val:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{val:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _parse_num_token(tok):
+    vulgar = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3}
+    tok = tok.strip()
+    # Mixed number: "1 ½" or "1 1/2"
+    m = re.match(r"^(\d+)\s+([½¼¾⅓⅔]|\d+\s*/\s*\d+)$", tok)
+    if m:
+        return float(m.group(1)) + _parse_num_token(m.group(2))
+    if tok in vulgar:
+        return vulgar[tok]
+    if "/" in tok:
+        a, b = tok.split("/", 1)
+        return float(a) / float(b) if float(b) else 0.0
+    return float(tok.replace(",", "."))
+
+
+_NUM_PAT = r"(?:\d+\s+[½¼¾⅓⅔]|\d+\s+\d+\s*/\s*\d+|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?|[½¼¾⅓⅔])"
+
+
+def _scale_amount(amount, factor):
+    """Scale leading numeric quantities (including ranges like '2-3 κ.γ.' and fractions)."""
+    if not amount or abs(factor - 1.0) < 0.005:
+        return amount
+    text = amount.strip()
+    # Range at start: "2-3 κ.γ." or "2 – 3 κ.γ."
+    m_range = re.match(rf"^({_NUM_PAT})(\s*[-–—]\s*)({_NUM_PAT})(.*)$", text)
+    if m_range:
+        lo = _format_num(_parse_num_token(m_range.group(1)) * factor)
+        hi = _format_num(_parse_num_token(m_range.group(3)) * factor)
+        return f"{lo}{m_range.group(2)}{hi}{m_range.group(4)}"
+    m_single = re.match(rf"^({_NUM_PAT})(.*)$", text)
+    if m_single:
+        val = _format_num(_parse_num_token(m_single.group(1)) * factor)
+        return f"{val}{m_single.group(2)}"
+    return amount
+
+
+def _merge_note(existing_note, new_note):
+    existing_note = (existing_note or "").strip()
+    new_note = (new_note or "").strip()
+    if not new_note:
+        return existing_note
+    if not existing_note:
+        return new_note[:300]
+    if new_note.lower() in existing_note.lower():
+        return existing_note
+    return f"{existing_note} · {new_note}"[:300]
+
+
+def _add_recipe_item(conn, product_id, name, note=""):
+    """Add an ingredient from a recipe to the shared shopping list, merging notes cleanly."""
+    if product_id:
+        existing = conn.execute(
+            "SELECT id, note FROM list_items WHERE product_id = ? AND checked = 0", (product_id,)
+        ).fetchone()
+    else:
+        existing = conn.execute(
+            "SELECT id, note FROM list_items WHERE product_id IS NULL AND name = ? AND checked = 0", (name,)
+        ).fetchone()
+    if existing:
+        merged = _merge_note(existing["note"], note)
+        conn.execute("UPDATE list_items SET note = ? WHERE id = ?", (merged, existing["id"]))
+        return existing["id"]
+    cur = conn.execute(
+        "INSERT INTO list_items(product_id, name, qty, note, added_at) VALUES (?, ?, 1, ?, ?)",
+        (product_id, name, (note or "")[:300], datetime.now(timezone.utc).isoformat(timespec="seconds")),
+    )
+    return cur.lastrowid
+
+
+@app.get("/api/recipe-images/<path:filename>")
+def recipe_image(filename):
+    safe = os.path.basename(filename)
+    if safe != filename or not safe:
+        abort(404)
+    return send_from_directory(db.RECIPE_IMAGE_DIR, safe)
+
+
+@app.get("/api/recipes")
+def list_recipes():
+    with db.connect() as conn:
+        rows = conn.execute(
+            """SELECT r.*, COUNT(ri.id) AS ingredient_count
+               FROM recipes r
+               LEFT JOIN recipe_ingredients ri ON ri.recipe_id = r.id
+               GROUP BY r.id
+               ORDER BY r.updated_at DESC, r.id DESC"""
+        ).fetchall()
+        return jsonify({
+            "recipes_version": int(db.get_meta(conn, "recipes_version", "1")),
+            "recipes": [_recipe_summary(r) for r in rows],
+        })
+
+
+@app.get("/api/recipes/<int:recipe_id>")
+def get_recipe(recipe_id):
+    with db.connect() as conn:
+        rec = _recipe_detail(conn, recipe_id)
+        if not rec:
+            abort(404)
+        return jsonify(rec)
+
+
+@app.post("/api/recipes/import")
+def import_recipe_route():
+    data = body()
+    url = (data.get("url") or "").strip()
+    text = (data.get("text") or "").strip()
+    try:
+        with db.connect() as conn:
+            parsed = recipes.import_recipe(conn, url=url or None, text=text or None)
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            cur = conn.execute(
+                """INSERT INTO recipes(title, source_url, image_url, servings, prep_time, cook_time, steps_json, notes, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    parsed["title"],
+                    parsed["source_url"],
+                    parsed["image_url"],
+                    parsed["servings"],
+                    parsed["prep_time"],
+                    parsed["cook_time"],
+                    json.dumps(parsed["steps"], ensure_ascii=False),
+                    parsed["notes"],
+                    now,
+                    now,
+                ),
+            )
+            recipe_id = cur.lastrowid
+            _save_recipe_ingredients(conn, recipe_id, parsed["ingredients"])
+            db.bump_recipes_version(conn)
+            conn.commit()
+            return jsonify(_recipe_detail(conn, recipe_id)), 201
+    except recipes.RecipeError as err:
+        return jsonify({"error": err.message}), err.status
+
+
+@app.post("/api/recipes")
+def create_recipe():
+    data = body()
+    title = " ".join(str(data.get("title") or "").split())[:140]
+    if not title:
+        return jsonify({"error": "Χρειάζεται τίτλος συνταγής."}), 400
+    servings = max(1, min(500, int(data.get("servings") or 4)))
+    prep_time = " ".join(str(data.get("prep_time") or "").split())[:40]
+    cook_time = " ".join(str(data.get("cook_time") or "").split())[:40]
+    notes = str(data.get("notes") or "").strip()[:500]
+    steps = [" ".join(str(s).split())[:1000] for s in (data.get("steps") or []) if str(s).strip()]
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with db.connect() as conn:
+        raw_ings = data.get("ingredients") or []
+        resolved = []
+        for ing in raw_ings:
+            if ing.get("product_id"):
+                resolved.append(ing)
+            else:
+                matched = recipes.match_ingredients_to_catalog(conn, [{
+                    "name": ing.get("name", ""),
+                    "catalog_name": "",
+                    "amount": ing.get("amount", ""),
+                    "is_pantry": ing.get("is_pantry", False),
+                }])
+                if matched:
+                    resolved.append(matched[0])
+        cur = conn.execute(
+            """INSERT INTO recipes(title, source_url, image_url, servings, prep_time, cook_time, steps_json, notes, created_at, updated_at)
+               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?)""",
+            (title, str(data.get("source_url") or "")[:500], servings, prep_time, cook_time,
+             json.dumps(steps, ensure_ascii=False), notes, now, now),
+        )
+        recipe_id = cur.lastrowid
+        _save_recipe_ingredients(conn, recipe_id, resolved)
+        db.bump_recipes_version(conn)
+        conn.commit()
+        return jsonify(_recipe_detail(conn, recipe_id)), 201
+
+
+@app.patch("/api/recipes/<int:recipe_id>")
+def update_recipe(recipe_id):
+    data = body()
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+        if not row:
+            abort(404)
+        title = " ".join(str(data.get("title", row["title"]) or "").split())[:140] or row["title"]
+        servings = max(1, min(500, int(data.get("servings", row["servings"]) or row["servings"])))
+        prep_time = " ".join(str(data.get("prep_time", row["prep_time"]) or "").split())[:40]
+        cook_time = " ".join(str(data.get("cook_time", row["cook_time"]) or "").split())[:40]
+        notes = str(data.get("notes", row["notes"]) or "").strip()[:500]
+        if "steps" in data:
+            steps = [" ".join(str(s).split())[:1000] for s in (data.get("steps") or []) if str(s).strip()]
+            steps_json = json.dumps(steps, ensure_ascii=False)
+        else:
+            steps_json = row["steps_json"]
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        conn.execute(
+            """UPDATE recipes
+               SET title = ?, servings = ?, prep_time = ?, cook_time = ?, steps_json = ?, notes = ?, updated_at = ?
+               WHERE id = ?""",
+            (title, servings, prep_time, cook_time, steps_json, notes, now, recipe_id),
+        )
+        if "ingredients" in data and isinstance(data["ingredients"], list):
+            resolved = []
+            for ing in data["ingredients"]:
+                name = " ".join(str(ing.get("name") or "").split())[:120]
+                if not name:
+                    continue
+                if "product_id" in ing and ing["product_id"]:
+                    resolved.append(ing)
+                elif ing.get("product_id") is None and not ing.get("auto_match", True):
+                    resolved.append(ing)
+                else:
+                    matched = recipes.match_ingredients_to_catalog(conn, [{
+                        "name": name,
+                        "catalog_name": "",
+                        "amount": ing.get("amount", ""),
+                        "is_pantry": ing.get("is_pantry", False),
+                    }])
+                    if matched:
+                        resolved.append(matched[0])
+            _save_recipe_ingredients(conn, recipe_id, resolved)
+        db.bump_recipes_version(conn)
+        conn.commit()
+        return jsonify(_recipe_detail(conn, recipe_id))
+
+
+@app.delete("/api/recipes/<int:recipe_id>")
+def delete_recipe(recipe_id):
+    with db.connect() as conn:
+        row = conn.execute("SELECT image_url FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+        if not row:
+            abort(404)
+        img = row["image_url"] or ""
+        conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
+        db.bump_recipes_version(conn)
+        conn.commit()
+        # Clean up cached local image if no other recipe references it
+        if img.startswith("/api/recipe-images/"):
+            still_used = conn.execute("SELECT 1 FROM recipes WHERE image_url = ? LIMIT 1", (img,)).fetchone()
+            if not still_used:
+                fname = os.path.basename(img)
+                try:
+                    os.remove(os.path.join(db.RECIPE_IMAGE_DIR, fname))
+                except OSError:
+                    pass
+        return jsonify({"deleted": recipe_id})
+
+
+@app.post("/api/recipes/<int:recipe_id>/add-to-list")
+def add_recipe_to_list(recipe_id):
+    data = body()
+    with db.connect() as conn:
+        rec = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+        if not rec:
+            abort(404)
+        ing_ids = data.get("ingredient_ids")
+        if ing_ids is not None:
+            if not isinstance(ing_ids, list) or not ing_ids:
+                return jsonify({"error": "Επίλεξε τουλάχιστον ένα υλικό."}), 400
+            marks = ",".join("?" * len(ing_ids))
+            rows = conn.execute(
+                f"SELECT * FROM recipe_ingredients WHERE recipe_id = ? AND id IN ({marks}) ORDER BY position, id",
+                (recipe_id, *ing_ids),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM recipe_ingredients WHERE recipe_id = ? AND is_pantry = 0 ORDER BY position, id",
+                (recipe_id,),
+            ).fetchall()
+
+        target_servings = data.get("servings")
+        factor = 1.0
+        if target_servings and rec["servings"]:
+            try:
+                factor = max(0.25, min(10.0, float(target_servings) / float(rec["servings"])))
+            except (TypeError, ValueError):
+                factor = 1.0
+
+        added = 0
+        for r in rows:
+            amount = _scale_amount(r["amount"], factor)
+            note = f"{amount} ({rec['title']})" if amount else rec["title"]
+            pid = r["product_id"]
+            if pid:
+                prow = conn.execute("SELECT id, name FROM products WHERE id = ?", (pid,)).fetchone()
+                if prow:
+                    _add_recipe_item(conn, prow["id"], prow["name"], note)
+                    added += 1
+                    continue
+            custom_pid = _custom_product(conn, r["name"])
+            crow = conn.execute("SELECT name FROM products WHERE id = ?", (custom_pid,)).fetchone()
+            _add_recipe_item(conn, custom_pid, crow["name"], note)
+            added += 1
+
+        db.bump_version(conn)
+        conn.commit()
+        state_data = list_state(conn)
+        state_data["added_count"] = added
+        return jsonify(state_data)
 
 
 db.init_db()

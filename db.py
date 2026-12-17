@@ -9,6 +9,7 @@ import unicodedata
 DATABASE_PATH = os.environ.get("DATABASE_PATH", os.path.join(os.path.dirname(__file__), "data", "supermarket.db"))
 DATA_DIR = os.path.dirname(os.path.abspath(DATABASE_PATH))
 IMAGE_DIR = os.path.join(DATA_DIR, "images")      # only used by tools/scrape_sklavenitis.py
+RECIPE_IMAGE_DIR = os.path.join(DATA_DIR, "recipe_images")
 CATALOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "catalog", "catalog.json")
 
 SCHEMA = """
@@ -67,6 +68,32 @@ CREATE TABLE IF NOT EXISTS favorites (
     added_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS recipes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    source_url  TEXT NOT NULL DEFAULT '',
+    image_url   TEXT NOT NULL DEFAULT '',
+    servings    INTEGER NOT NULL DEFAULT 4,
+    prep_time   TEXT NOT NULL DEFAULT '',
+    cook_time   TEXT NOT NULL DEFAULT '',
+    steps_json  TEXT NOT NULL DEFAULT '[]',
+    notes       TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS recipe_ingredients (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipe_id   INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL DEFAULT 0,
+    product_id  INTEGER REFERENCES products(id) ON DELETE SET NULL,
+    name        TEXT NOT NULL,
+    amount      TEXT NOT NULL DEFAULT '',
+    qty         REAL NOT NULL DEFAULT 1,
+    is_pantry   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_recipe ON recipe_ingredients(recipe_id, position);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -88,6 +115,7 @@ def init_db():
     with connect() as conn:
         conn.executescript(SCHEMA)
         conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('version', '1')")
+        conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('recipes_version', '1')")
 
 
 def load_catalog(path=CATALOG_PATH):
@@ -144,6 +172,13 @@ def set_meta(conn, key, value):
 def bump_version(conn):
     """Every change to the shared list bumps this; clients poll it to stay in sync."""
     conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'version'")
+
+
+def bump_recipes_version(conn):
+    """Bump both recipes_version and main version so synced clients notice new/edited recipes."""
+    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('recipes_version', '1')")
+    conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'recipes_version'")
+    bump_version(conn)
 
 
 def normalize(text):

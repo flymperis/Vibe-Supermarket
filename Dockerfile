@@ -11,6 +11,6 @@ COPY . .
 
 EXPOSE 5050
 
-# The catalog ships in static/catalog/ and is loaded into SQLite at startup; nothing is
-# fetched from the internet. One worker with threads is plenty for two phones polling.
-CMD ["gunicorn", "-w", "1", "--worker-class", "gthread", "--threads", "8", "-b", "0.0.0.0:5050", "--timeout", "60", "app:app"]
+# The catalog ships in static/catalog/ and is loaded into SQLite at startup.
+# Longer timeout allows local Ollama recipe extraction without worker kills.
+CMD ["gunicorn", "-w", "1", "--worker-class", "gthread", "--threads", "8", "-b", "0.0.0.0:5050", "--timeout", "180", "app:app"]
