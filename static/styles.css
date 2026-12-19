@@ -167,6 +167,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
     display: flex; align-items: center; gap: 12px;
     padding: 10px 12px 10px 10px; min-height: 68px;
     background: var(--surface);
+    cursor: pointer;
     touch-action: pan-y;
     transition: transform .2s ease, opacity .2s;
     user-select: none; -webkit-user-select: none;
@@ -183,6 +184,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
     border: 2px solid var(--faint); display: grid; place-items: center; color: transparent;
     transition: all .15s;
 }
+.row .check { position: relative; }
+.row .check::before { content: ""; position: absolute; inset: -10px; }
 .check svg { width: 16px; height: 16px; stroke-width: 3; }
 .row.done .check { background: var(--accent); border-color: var(--accent); color: #fff; }
 :root[data-theme="dark"] .row.done .check { color: var(--accent-ink); }
@@ -370,6 +373,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
     border: 1px solid var(--border); background: var(--bg); outline: 0;
 }
 .field textarea { height: auto; min-height: 110px; padding: 12px 14px; resize: vertical; line-height: 1.45; }
+#s-note { min-height: 68px; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
 
 .actions { display: grid; gap: 8px; margin-top: 6px; }

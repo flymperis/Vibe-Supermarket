@@ -224,10 +224,9 @@
         const it = S.items.find((i) => i.id === +row.dataset.id);
         if (!it) return;
         if (row.dataset.longpress) return;
-        // Tap anywhere on the row = check it off (the common in-store action);
-        // the pill on the right (or a long-press) opens the details.
-        if (act?.dataset.act === "open") openItemSheet(it);
-        else toggleItem(it);
+        // Tap the circle to check it off; tap anywhere else on the row to open details.
+        if (act?.dataset.act === "toggle") toggleItem(it);
+        else openItemSheet(it);
     });
 
     async function toggleItem(it) {
@@ -1303,7 +1302,7 @@
                 <button data-q="1" aria-label="Περισσότερο">${icon("plus")}</button>
             </div>
             <label class="field"><span>Σημείωση</span>
-                <input id="s-note" value="${esc(it.note)}" placeholder="π.χ. το light, 2 κιλά, όχι πολύ ώριμες" maxlength="300" enterkeyhint="done">
+                <textarea id="s-note" rows="2" placeholder="π.χ. το light, 2 κιλά, όχι πολύ ώριμες" maxlength="300" enterkeyhint="done">${esc(it.note)}</textarea>
             </label>
             ${it.custom && it.product_id ? `
                 <label class="field"><span>Όνομα</span><input id="s-name" value="${esc(it.name)}" maxlength="120"></label>
@@ -1339,7 +1338,7 @@
             const note = $("#s-note", root);
             const saveNote = () => { if (note.value !== it.note) { it.note = note.value; mutate("PATCH", `/api/items/${it.id}`, { note: note.value }); } };
             note.addEventListener("change", saveNote);
-            note.addEventListener("keydown", (e) => { if (e.key === "Enter") { saveNote(); note.blur(); } });
+            note.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveNote(); note.blur(); } });
             const name = $("#s-name", root), cat = $("#s-cat", root);
             const saveProduct = () => mutate("PATCH", `/api/products/${it.product_id}`, { name: name.value, category: cat.value });
             name?.addEventListener("change", saveProduct);
