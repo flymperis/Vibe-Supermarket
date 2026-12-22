@@ -22,6 +22,8 @@
         activeRecipe: null,
         activeServings: 4,
         doneSteps: new Set(),
+        nutrition: null,
+        nutritionUserIdx: 0,
     };
 
     // ------------------------------------------------------------------ utils
@@ -109,6 +111,7 @@
         renderList();
         refreshTiles();
         if (S.sheetSync) S.sheetSync();
+        if (S.view === "nutrition" && S.nutrition) drawNutrition();
         if (recipesChanged) {
             S.recipes = null;
             if (S.view === "recipes") renderRecipes(true);
@@ -450,6 +453,7 @@
         S.view = name;
         for (const v of $$(".view")) v.hidden = v.dataset.view !== name;
         for (const b of $$(".tabbar button")) b.classList.toggle("active", b.dataset.tab === name);
+        if (name === "nutrition") renderNutrition();
         if (name === "recipes") renderRecipes();
         if (name === "frequent") renderFrequent();
         if (name === "catalog" && !S.catalog.rendered) renderCatalog();
@@ -465,6 +469,151 @@
             showView(b.dataset.tab);
         });
     }
+
+    // ------------------------------------------------------------------ nutrition view
+
+    function nutritionItemInList(item) {
+        if (item.product_id) return !!openItemFor(item.product_id);
+        const norm = normGr(item.name);
+        return S.items.some((x) => !x.checked && normGr(x.name) === norm);
+    }
+
+    async function renderNutrition(force) {
+        const el = $("#nutrition-content");
+        if (!S.nutrition || force) {
+            el.innerHTML = `<div class="empty"><p>Φόρτωση εβδομαδιαίας διατροφής...</p></div>`;
+            try {
+                S.nutrition = await api("GET", "/api/nutrition");
+            } catch {
+                S.nutrition = { connected: false, error: "Αποτυχία σύνδεσης με το VibeNutrition.", plans: [] };
+            }
+        }
+        drawNutrition();
+    }
+
+    function drawNutrition() {
+        const el = $("#nutrition-content");
+        const usersHost = $("#nutrition-users");
+        const addAllBtn = $("#nutrition-add-all-btn");
+        const sub = $("#nutrition-subtitle");
+        const data = S.nutrition;
+
+        if (!data || !data.connected) {
+            usersHost.hidden = true;
+            addAllBtn.hidden = true;
+            sub.textContent = "Εκτός σύνδεσης";
+            el.innerHTML = `
+                <div class="empty">
+                    <div class="big">🥗</div>
+                    <h2>Δεν συνδέθηκε με το VibeNutrition</h2>
+                    <p>${esc(data?.error || "Έλεγξε ότι τρέχει το VibeNutrition.")}</p>
+                </div>`;
+            return;
+        }
+
+        const plans = data.plans || [];
+        if (!plans.length) {
+            usersHost.hidden = true;
+            addAllBtn.hidden = true;
+            sub.textContent = "Κανένα ενεργό πλάνο";
+            el.innerHTML = `
+                <div class="empty">
+                    <div class="big">🥗</div>
+                    <h2>Δεν υπάρχει ενεργό πλάνο διατροφής</h2>
+                    <p>Φτιάξε το εβδομαδιαίο πλάνο σου στο <strong>nutrition.pixleye.com</strong> και τα υλικά θα εμφανιστούν αυτόματα εδώ!</p>
+                </div>`;
+            return;
+        }
+
+        if (S.nutritionUserIdx >= plans.length) S.nutritionUserIdx = 0;
+        const plan = plans[S.nutritionUserIdx];
+        sub.textContent = `${plan.title}${plan.target_kcal ? ` · ${plan.target_kcal} kcal` : ""}`;
+
+        if (plans.length > 1) {
+            usersHost.hidden = false;
+            usersHost.innerHTML = plans.map((p, idx) =>
+                `<button class="nut-pill ${idx === S.nutritionUserIdx ? "active" : ""}" data-nut-u="${idx}">${esc(p.display_name)}</button>`
+            ).join("");
+            for (const btn of $$("[data-nut-u]", usersHost)) {
+                btn.addEventListener("click", () => {
+                    S.nutritionUserIdx = +btn.dataset.nutU;
+                    drawNutrition();
+                });
+            }
+        } else {
+            usersHost.hidden = true;
+        }
+
+        const allItems = [];
+        let html = "";
+        for (const cat of plan.categories || []) {
+            html += `<div class="group-title">${esc(cat.category)} <span class="count">${cat.items.length}</span></div><div class="card">`;
+            for (const item of cat.items) {
+                const idx = allItems.length;
+                allItems.push(item);
+                const inList = nutritionItemInList(item);
+                const meta = [];
+                if (item.amount) meta.push(`<span class="note">${esc(item.amount)}</span>`);
+                if (inList) meta.push("Ήδη στη λίστα");
+                html += `
+                    <div class="row nut-row ${inList ? "in-list" : ""}" data-nut-idx="${idx}">
+                        ${thumbHTML(item)}
+                        <div class="row-main">
+                            <div class="row-name">${esc(item.name)}</div>
+                            ${meta.length ? `<div class="row-meta">${meta.join(" · ")}</div>` : ""}
+                        </div>
+                        <button class="nut-add-btn ${inList ? "added" : ""}" data-nut-add="${idx}" aria-label="Προσθήκη στη λίστα">
+                            ${inList ? icon("check") : icon("plus")}
+                        </button>
+                    </div>`;
+            }
+            html += `</div>`;
+        }
+
+        const missing = allItems.filter((it) => !nutritionItemInList(it));
+        addAllBtn.hidden = !allItems.length;
+        addAllBtn.querySelector("span").textContent = missing.length ? `Όλα (${missing.length})` : "Στη λίστα ✓";
+        addAllBtn.disabled = !missing.length;
+        addAllBtn.onclick = async () => {
+            if (!missing.length) return;
+            addAllBtn.disabled = true;
+            try {
+                const res = await api("POST", "/api/nutrition/add-to-list", {
+                    person: plan.display_name,
+                    items: missing.map((i) => ({ product_id: i.product_id, name: i.name, amount: i.amount })),
+                });
+                drawNutrition();
+                toast(`Προστέθηκαν ${plural(res.added_count || missing.length, "υλικό", "υλικά")} στη λίστα`, "Λίστα", () => showView("list"));
+            } catch (e) {
+                addAllBtn.disabled = false;
+                toast(e.message || "Κάτι πήγε στραβά");
+            }
+        };
+
+        el.innerHTML = html;
+
+        for (const btn of $$("[data-nut-add]", el)) {
+            btn.addEventListener("click", async () => {
+                const item = allItems[+btn.dataset.nutAdd];
+                if (!item) return;
+                vibrate();
+                btn.disabled = true;
+                try {
+                    await api("POST", "/api/nutrition/add-to-list", {
+                        person: plan.display_name,
+                        items: [{ product_id: item.product_id, name: item.name, amount: item.amount }],
+                    });
+                    drawNutrition();
+                    toast(`Στη λίστα: ${item.name}`, "Λίστα", () => showView("list"));
+                } catch (e) {
+                    btn.disabled = false;
+                    toast(e.message || "Κάτι πήγε στραβά");
+                }
+            });
+        }
+    }
+
+    $("#nutrition-refresh-btn")?.addEventListener("click", () => renderNutrition(true));
 
     // ------------------------------------------------------------------ recipes view
 

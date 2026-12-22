@@ -50,6 +50,28 @@
         <div class="content" id="list-content"></div>
     </section>
 
+    <!-- ================================================================ NUTRITION -->
+    <section class="view" id="view-nutrition" data-view="nutrition" hidden>
+        <header class="topbar">
+            <div class="topbar-row">
+                <div class="grow">
+                    <h1>Διατροφή</h1>
+                    <p class="subtitle" id="nutrition-subtitle">Εβδομαδιαία υλικά από το VibeNutrition</p>
+                </div>
+                <div class="topbar-actions">
+                    <button class="icon-btn" id="nutrition-refresh-btn" aria-label="Ανανέωση" title="Ανανέωση">
+                        <svg><use href="#i-refresh"/></svg>
+                    </button>
+                    <button class="primary-pill" id="nutrition-add-all-btn" hidden>
+                        <svg><use href="#i-cart"/></svg><span>Όλα</span>
+                    </button>
+                </div>
+            </div>
+            <div class="nutrition-pills" id="nutrition-users" hidden></div>
+        </header>
+        <div class="content" id="nutrition-content"></div>
+    </section>
+
     <!-- ================================================================ RECIPES -->
     <section class="view" id="view-recipes" data-view="recipes" hidden>
         <header class="topbar">
@@ -115,6 +137,9 @@
     <nav class="tabbar">
         <button data-tab="list" class="active">
             <svg><use href="#i-list"/></svg><span>Λίστα</span><b class="badge" id="tab-badge" hidden></b>
+        </button>
+        <button data-tab="nutrition">
+            <svg><use href="#i-leaf"/></svg><span>Διατροφή</span>
         </button>
         <button data-tab="recipes">
             <svg><use href="#i-book"/></svg><span>Συνταγές</span>
@@ -209,6 +234,7 @@
         <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
         <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
         <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+        <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></symbol>
     </defs>
 </svg>
 
