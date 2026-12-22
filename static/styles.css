@@ -607,25 +607,4 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-mint) 70%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 @keyframes flash { 0% { background: var(--accent-soft); } 100% { background: var(--surface); } }
-/* Nutrition integration tab */
-.nutrition-pills {
-    display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;
-}
-.nut-pill {
-    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
-    border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
-}
-.nut-pill.active {
-    background: var(--accent); color: #fff; border-color: var(--accent);
-}
-.nut-row.in-list { opacity: 0.78; }
-.nut-add-btn {
-    width: 36px; height: 36px; border-radius: 999px; border: 0;
-    background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
-    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;
-}
-.nut-add-btn svg { width: 18px; height: 18px; }
-.nut-add-btn.added { background: var(--accent); color: #fff; }
-.nut-add-btn:disabled { opacity: 0.5; }
-
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
